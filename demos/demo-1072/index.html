@@ -1,0 +1,180 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Three.js Demo</title>
+<style>
+  html, body { margin:0; overflow:hidden; }
+  canvas { display:block; }
+  #title {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    color: white;
+    font-family: monospace;
+    font-size: 1.2rem;
+    pointer-events: none;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+<div id="title">Three.js Scene</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+  // Scene, Camera, Renderer
+  const scene = new THREE.Scene();
+
+  const camera = new THREE.PerspectiveCamera(
+    60,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    1000
+  );
+  camera.position.set(0, 2, 6);
+  camera.lookAt(0, 0, 0);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setClearColor(0x000000);
+  document.body.appendChild(renderer.domElement);
+
+  // Lighting
+  const ambient = new THREE.AmbientLight(0x404040, 1.5);
+  scene.add(ambient);
+
+  const dirLight = new THREE.DirectionalLight(0xffffff, 2);
+  dirLight.position.set(5, 10, 7);
+  scene.add(dirLight);
+
+  const pointLight = new THREE.PointLight(0xffaa33, 2, 30);
+  pointLight.position.set(-5, 5, -5);
+  scene.add(pointLight);
+
+  // Main group (rotated by mouse)
+  const group = new THREE.Group();
+  scene.add(group);
+
+  // Central torus knot
+  const knotGeo = new THREE.TorusKnotGeometry(1, 0.35, 150, 20);
+  const knotMat = new THREE.MeshStandardMaterial({
+    color: 0x00ffcc,
+    metalness: 0.6,
+    roughness: 0.2,
+    emissive: 0x002222,
+    emissiveIntensity: 0.5
+  });
+  const knot = new THREE.Mesh(knotGeo, knotMat);
+  group.add(knot);
+
+  // Ring of spheres
+  const sphereGeo = new THREE.SphereGeometry(0.15, 32, 32);
+  const sphereMat = new THREE.MeshStandardMaterial({
+    color: 0xff3366,
+    metalness: 0.4,
+    roughness: 0.4
+  });
+  const ring = new THREE.Group();
+  const count = 24;
+  const radius = 3;
+  for (let i = 0; i < count; i++) {
+    const s = new THREE.Mesh(sphereGeo, sphereMat);
+    const angle = (i / count) * Math.PI * 2;
+    s.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+    ring.add(s);
+  }
+  group.add(ring);
+
+  // Floating particles (Points)
+  const particles = new THREE.BufferGeometry();
+  const particleCount = 500;
+  const positions = new Float32Array(particleCount * 3);
+  for (let i = 0; i < particleCount; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const r = 5 * Math.cbrt(Math.random());
+    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    positions[i * 3 + 2] = r * Math.cos(phi);
+  }
+  particles.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const particleMat = new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 0.04,
+    transparent: true,
+    opacity: 0.8
+  });
+  const particleSystem = new THREE.Points(particles, particleMat);
+  scene.add(particleSystem);
+
+  // Mouse drag rotation
+  let isDragging = false;
+  let previousMouse = { x: 0, y: 0 };
+  const rotationSpeed = 0.005;
+
+  const toRadians = deg => deg * (Math.PI / 180);
+
+  renderer.domElement.addEventListener('pointerdown', e => {
+    isDragging = true;
+    previousMouse.x = e.clientX;
+    previousMouse.y = e.clientY;
+  });
+
+  renderer.domElement.addEventListener('pointermove', e => {
+    if (!isDragging) return;
+    const deltaX = e.clientX - previousMouse.x;
+    const deltaY = e.clientY - previousMouse.y;
+    previousMouse.x = e.clientX;
+    previousMouse.y = e.clientY;
+
+    // Rotate around Y (horizontal drag) and X (vertical drag)
+    group.rotation.y += deltaX * rotationSpeed;
+    group.rotation.x += deltaY * rotationSpeed;
+    // Clamp vertical rotation to avoid flipping
+    group.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, group.rotation.x));
+  });
+
+  window.addEventListener('pointerup', () => (isDragging = false));
+  window.addEventListener('pointerleave', () => (isDragging = false));
+
+  // Resize handling
+  window.addEventListener('resize', () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  });
+
+  // Animation loop
+  const clock = new THREE.Clock();
+  function animate() {
+    requestAnimationFrame(animate);
+    const delta = clock.getDelta();
+
+    // Slow auto-rotation when not dragging
+    if (!isDragging) {
+      group.rotation.y += delta * 0.2;
+    }
+
+    // Spin the torus knot
+    knot.rotation.x += delta * 0.6;
+    knot.rotation.y += delta * 0.4;
+
+    // Slight up-down bob for the ring
+    ring.position.y = Math.sin(clock.elapsedTime * 0.8) * 0.2;
+
+    // Rotate particle system slowly
+    particleSystem.rotation.y += delta * 0.05;
+
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+</script>
+</body>
+</html>
+```
